@@ -1,42 +1,170 @@
 # k8s-strip
 
-Removes CPU and memory requests and limits from pods, so that large systems fit on
-small test machines and KIND clusters. **For testbeds only.**
+**Run large Kubernetes systems on small test machines.**
 
-- Pods created in the configured namespaces become BestEffort. Other resources, such as
-  GPUs and ephemeral storage, are kept.
-- Java `-Xms` flags are removed from container commands, arguments and literal env values.
-- Nothing is ever added to a pod, and Deployments, StatefulSets etc. are not modified.
-- A config change restarts the pods in all configured namespaces, and in those just removed.
+k8s-strip is a small admission controller that removes CPU and memory requests and limits
+from pods as they are created. Kubernetes then schedules them as BestEffort, so a system
+sized for a full production cluster fits on a laptop, a test machine or a
+[KIND](https://kind.sigs.k8s.io/) cluster. You choose the namespaces in a web UI or a config
+file, and k8s-strip restarts their pods for you.
 
-## Install
+> [!WARNING]
+> k8s-strip is for testbeds only. It deletes pods to restart them, bypasses
+> PodDisruptionBudgets, and leaves workloads without any resource guarantees.
 
-```bash
-kubectl create namespace k8s-strip
+![The k8s-strip UI with four configured namespaces and the state of their pods](docs/images/overview.png)
 
-# The admin user of the UI. There is no default password.
-kubectl -n k8s-strip create secret generic k8s-strip-admin \
-  --from-literal=username=admin --from-literal=password='<password>'
+## Contents
 
-# Credentials to pull the image from the private Harbor project.
-../l8secure/harbor/harbor-pull-secret.sh k8s-strip <context>
+- [Features](#features)
+- [How it works](#how-it-works)
+- [Installation](#installation)
+- [Usage](#usage)
+- [Limitations](#limitations)
+- [Security](#security)
+- [Development](#development)
 
-kubectl apply -f k8s/k8s-strip-config.yaml   # once: applying it again resets the namespaces
-kubectl apply -f k8s/k8s-strip.yaml
+## Features
+
+- **Strips requests and limits** for CPU and memory from containers, init containers,
+  sidecars and pod-level resources. GPUs, ephemeral storage and other resources are kept.
+- **Strips Java `-Xms`**, the initial heap size, from commands, arguments and environment
+  values in the pod spec. `-Xmx` is not touched.
+- **Only removes, never adds.** Deployments, StatefulSets and other workload definitions stay
+  as they are, so nothing drifts from Git or Helm.
+- **Applies changes immediately** by restarting the affected pods. Removing a namespace
+  restarts its pods with their original settings.
+- **Covers one namespace or all of them.** `*` selects every namespace except the system ones,
+  including namespaces created later.
+- **Shows what needs attention**: pods it cannot restart safely, and policies that make
+  Kubernetes reject stripped pods.
+
+## How it works
+
+```mermaid
+flowchart LR
+    ui[Web UI] --> config[Config file<br>in a ConfigMap]
+    kubectl[kubectl edit] --> config
+    config --> strip[k8s-strip]
+    strip -- "1. sets the covered namespaces" --> api[Kubernetes API server]
+    strip -- "2. restarts the pods" --> api
+    api -- "3. sends each new pod" --> strip
+    strip -- "4. returns it stripped" --> api
 ```
 
-Remove it with `kubectl delete -f k8s/k8s-strip.yaml`, then restart your pods to give them
-their requests and limits back.
+1. The config file lists the namespaces. The UI and `kubectl` both edit the same file.
+2. On a change, k8s-strip updates its mutating webhook and checks that the API server already
+   uses it.
+3. It deletes the pods in the covered namespaces, and in those just removed from the list.
+4. Their controllers recreate them, and the webhook strips each one on the way in.
 
-## Use
+For example:
 
-Open <https://localhost:9443> (the certificate is self-signed) after running:
+| | Before | After |
+|---|---|---|
+| `resources.requests` | `cpu: 8`, `memory: 16Gi`, `ephemeral-storage: 1Gi` | `ephemeral-storage: 1Gi` |
+| `resources.limits` | `cpu: 8`, `memory: 16Gi`, `nvidia.com/gpu: 1` | `nvidia.com/gpu: 1` |
+| `args` | `java -Xms8g -Xmx12g -jar app.jar` | `java -Xmx12g -jar app.jar` |
+
+## Installation
+
+### Requirements
+
+- A Kubernetes cluster and `kubectl` with cluster-admin rights. Tested with Kubernetes 1.37.
+- Cluster nodes that can reach `registry.layer-8.dev:44443`, and credentials for its private
+  `k8s-strip` project.
+
+### Try it on a new KIND cluster
+
+```bash
+k8s/kind-start.sh
+```
+
+This creates the cluster `k8s-strip-e2e`, deploys k8s-strip and prints how to open the UI and
+read the generated admin password. It expects the registry credentials in
+`../l8secure/harbor`; set `HARBOR_DIR` if they are elsewhere. `k8s/kind-stop.sh` deletes the
+cluster.
+
+### Install on an existing cluster
+
+1. Create the namespace and the admin user. There is no default password.
+
+   ```bash
+   kubectl create namespace k8s-strip
+   kubectl -n k8s-strip create secret generic k8s-strip-admin \
+     --from-literal=username=admin --from-literal=password='<password>'
+   ```
+
+2. Add the credentials that pull the image:
+
+   ```bash
+   kubectl -n k8s-strip create secret docker-registry harbor-pull \
+     --docker-server=registry.layer-8.dev:44443 \
+     --docker-username='<user>' --docker-password='<password>'
+   ```
+
+   A pull-only robot account is the safest choice.
+
+3. Deploy:
+
+   ```bash
+   kubectl apply -f k8s/k8s-strip-config.yaml
+   kubectl apply -f k8s/k8s-strip.yaml
+   kubectl -n k8s-strip rollout status deployment/k8s-strip
+   ```
+
+### Upgrade
+
+```bash
+kubectl apply -f k8s/k8s-strip.yaml
+kubectl -n k8s-strip rollout restart deployment/k8s-strip
+```
+
+Do not apply `k8s-strip-config.yaml` again: it would reset your list of namespaces.
+
+### Uninstall
+
+```bash
+kubectl delete -f k8s/k8s-strip.yaml
+```
+
+Pods that are already running stay stripped until you restart them. To have k8s-strip do that,
+remove all namespaces in the UI first.
+
+## Usage
+
+### Web UI
 
 ```bash
 kubectl -n k8s-strip port-forward service/k8s-strip-ui 9443:443
 ```
 
-Or edit the config file directly:
+Open <https://localhost:9443> and log in with the admin user. The browser warns about the
+certificate because it is self-signed.
+
+![The login page](docs/images/login.png)
+
+To add a namespace, pick or type its name, or enter `*` for all except the system namespaces.
+Every change asks for confirmation and names the namespaces whose pods will restart. That
+includes the ones already in the list.
+
+![The confirmation before adding a namespace](docs/images/confirm.png)
+
+The **Pods** section shows the result for each namespace:
+
+| Shown | Meaning | What to do |
+|---|---|---|
+| `8 of 8 stripped` | Every live pod runs without CPU and memory settings | Nothing |
+| `Not created yet` | The namespace is listed but does not exist | Nothing; it is covered once created |
+| Needs manual restart | Restarting the pod could lose it or its work | Recreate the pod yourself when it suits you |
+| Conflict | A policy makes Kubernetes reject stripped pods | Remove the policy, or the namespace from the list |
+| Not fully stripped | The pod has settings that cannot be removed safely | See the reason shown |
+
+The UI also works on phones and follows the system's dark mode:
+
+<img src="docs/images/phone-dark.png" alt="The UI on a phone in dark mode" width="300">
+
+### Config file
 
 ```bash
 kubectl -n k8s-strip edit configmap k8s-strip-config
@@ -44,38 +172,83 @@ kubectl -n k8s-strip edit configmap k8s-strip-config
 
 ```yaml
 namespaces:
-  - my-testbed     # or "*" for all namespaces except the system ones
+  - payments
+  - webshop
 ```
 
-System namespaces are never touched: `kube-system`, `kube-public`, `kube-node-lease`,
-`local-path-storage` and `k8s-strip`.
+Or, for everything except the system namespaces (the quotes are required):
 
-To change the admin password, replace the Secret and run
-`kubectl -n k8s-strip rollout restart deployment/k8s-strip`.
+```yaml
+namespaces:
+  - "*"
+```
 
-## Good to know
+Changes apply when you save. If the file is invalid, the UI shows the error, the previous
+config stays active and no pod is restarted.
 
-- **Pods without a controller** are not restarted, because nothing would recreate them. The
-  UI lists them as "Needs manual restart".
-- **Running Jobs** are not restarted either and are listed the same way. Deleting the pod of a
-  running Job can fail the Job, or make Kubernetes report it as complete. Job pods that are
-  still waiting for a node are restarted; with `backoffLimit: 0` that fails the Job.
-- **ResourceQuotas** on CPU or memory, and **LimitRanges** with a minimum, maximum or ratio,
-  make Kubernetes reject stripped pods, so the namespace's pods do not come back after
-  the restart. The UI shows them as conflicts: remove the policy or the namespace.
-- **`-Xms` outside the pod spec** cannot be removed: in a ConfigMap or Secret, inside the
-  image, or added by a start script. Change it there.
-- **Java without `-Xmx`** takes up to a quarter of the host's memory once the container
-  limit is gone.
-- **If k8s-strip is down**, new pods in the configured namespaces wait until it is back.
-- HPAs that use CPU or memory utilization stop working, as they need requests.
+`kube-system`, `kube-public`, `kube-node-lease`, `local-path-storage` and `k8s-strip` are system
+namespaces. They are never touched and cannot be listed.
 
-## Develop
+### Change the admin password
 
 ```bash
-cd go && go test ./tests/...     # webhook, config and API tests
-go/build.sh                      # build the image and push it to Harbor
-k8s/kind-start.sh                # KIND cluster with k8s-strip from Harbor
-cd e2e && npm ci && npm test     # end-to-end tests against that cluster
+kubectl -n k8s-strip create secret generic k8s-strip-admin \
+  --from-literal=username=admin --from-literal=password='<new password>' \
+  --dry-run=client -o yaml | kubectl apply -f -
+kubectl -n k8s-strip rollout restart deployment/k8s-strip
+```
+
+## Limitations
+
+- **Quotas and limit ranges.** With a ResourceQuota on CPU or memory, or a LimitRange with a
+  minimum, maximum or ratio, Kubernetes rejects stripped pods. The namespace's pods are then
+  deleted but **do not come back** until you resolve the conflict. Check for these before adding
+  a namespace, especially with `*`:
+  `kubectl get resourcequota,limitrange --all-namespaces`
+- **Pods without a controller** are not restarted, because nothing would recreate them.
+- **Running Jobs** are not restarted, because that can fail a Job or make Kubernetes report it as
+  complete. Job pods still waiting for a node are restarted; a Job with `backoffLimit: 0` fails
+  when that happens.
+- **`-Xms` outside the pod spec** is not removed: in a ConfigMap or Secret, inside the image, or
+  added by a start script.
+- **Java without `-Xmx`** sizes its maximum heap from the memory of the host, by default a quarter
+  of it, once the container limit is gone.
+- **Huge pages.** Pods that use them keep their CPU and memory settings, as Kubernetes requires.
+- **Autoscaling** on CPU or memory utilization stops working, because it needs requests.
+- **If k8s-strip is down**, new pods in the covered namespaces wait until it is back.
+
+## Security
+
+- The UI has one admin user, stored in a Kubernetes Secret. k8s-strip does not start without it.
+- The UI and the webhook use HTTPS. The certificate is created in memory at every start.
+- Sessions last 8 hours and end when k8s-strip restarts. After five failed logins, logging in is
+  blocked for a minute.
+- The UI is not exposed outside the cluster; it is reached through `kubectl port-forward`.
+- k8s-strip can list, create and delete pods in the whole cluster. It creates pods only as dry
+  runs, to check its webhook.
+
+## Development
+
+| Path | Content |
+|---|---|
+| `go/strip/` | The application: `admission`, `cluster`, `config`, `webui`, `app` |
+| `go/tests/` | Tests of the webhook, the config and the API |
+| `e2e/` | Playwright tests of the UI and the behavior on a KIND cluster |
+| `k8s/` | Manifests and KIND scripts |
+| `plans/` | The design and its progress log |
+
+```bash
+(cd go && go test ./tests/...)           # needs Go 1.26
+go/build.sh                              # builds the image and pushes it to the registry
+
+k8s/kind-start.sh                        # creates the test cluster
+(cd e2e && npm ci && npx playwright install chromium && npm test)
 k8s/kind-stop.sh
 ```
+
+The end-to-end tests change the k8s-strip config and reinstall it, so run them only against the
+test cluster. They always use the context `kind-k8s-strip-e2e`, or `kind-$CLUSTER_NAME` if set.
+
+## License
+
+[Apache License 2.0](LICENSE)
