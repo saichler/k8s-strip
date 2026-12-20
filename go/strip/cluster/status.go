@@ -20,7 +20,7 @@ type NamespaceStatus struct {
 	// Pods counts live pods: not finished and not terminating.
 	Pods     int `json:"pods"`
 	Stripped int `json:"stripped"`
-	// ManualRestart names the pods that k8s-strip cannot restart safely.
+	// ManualRestart lists the pods that k8s-strip cannot restart safely, and why.
 	ManualRestart []string `json:"manualRestart"`
 	// Notes explain pods that cannot be fully stripped.
 	Notes []string `json:"notes"`
@@ -144,7 +144,7 @@ func (s *NamespaceStatus) addPod(pod *corev1.Pod) {
 	for _, note := range result.Notes {
 		s.Notes = append(s.Notes, pod.Name+": "+note)
 	}
-	if len(result.Patch) > 0 && (kind == podBare || kind == podStatic) {
-		s.ManualRestart = append(s.ManualRestart, pod.Name)
+	if reason := kind.manualRestartReason(); reason != "" && len(result.Patch) > 0 {
+		s.ManualRestart = append(s.ManualRestart, pod.Name+": "+reason)
 	}
 }

@@ -99,7 +99,7 @@ function renderNamespace(namespace) {
   summary.append(element('h3', '', namespace.name), element('span', 'count', count));
   node.append(summary);
   addIssue(node, 'conflicts', 'Conflict', namespace.conflicts);
-  addIssue(node, 'manual-restart', 'Needs manual restart (nothing would recreate these pods)', namespace.manualRestart);
+  addIssue(node, 'manual-restart', 'Needs manual restart', namespace.manualRestart);
   addIssue(node, 'notes', 'Not fully stripped', namespace.notes);
   return node;
 }
@@ -163,7 +163,7 @@ async function attempt(errorId, action) {
 function confirmChange(title, button, namespaces, change) {
   byId('confirm-title').textContent = title;
   byId('confirm-text').textContent = namespaces.length > 0
-    ? 'All pods in these namespaces will restart now:'
+    ? 'The pods in these namespaces will restart now:'
     : 'No existing namespace is affected, so no pods will restart.';
   byId('confirm-namespaces').replaceChildren(...namespaces.map((name) => element('li', '', name)));
   byId('confirm-error').textContent = '';

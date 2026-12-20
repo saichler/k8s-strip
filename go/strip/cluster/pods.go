@@ -7,6 +7,8 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
+const jobKind = "Job"
+
 // podKind says how a pod takes part in restarts and in the status.
 type podKind int
 
@@ -18,6 +20,9 @@ const (
 	podBare
 	// podStatic is run by a kubelet from a file and bypasses the webhook.
 	podStatic
+	// podRunningJob belongs to a Job and has started. Deleting it would fail the
+	// Job, or even complete it if the process exits cleanly when stopped.
+	podRunningJob
 	// podFinished has completed or failed.
 	podFinished
 	// podTerminating is already being deleted.
@@ -34,8 +39,27 @@ func kindOf(pod *corev1.Pod) podKind {
 	if _, mirrored := pod.Annotations[corev1.MirrorPodAnnotationKey]; mirrored {
 		return podStatic
 	}
-	if metav1.GetControllerOf(pod) == nil {
+	controller := metav1.GetControllerOf(pod)
+	if controller == nil {
 		return podBare
 	}
+	if controller.Kind == jobKind && pod.Spec.NodeName != "" {
+		return podRunningJob
+	}
 	return podManaged
+}
+
+// manualRestartReason says why k8s-strip does not restart this kind of pod. It
+// is empty for the kinds that are restarted, or that need no restart.
+func (k podKind) manualRestartReason() string {
+	switch k {
+	case podBare:
+		return "no controller would recreate it"
+	case podStatic:
+		return "static pod, run by the kubelet"
+	case podRunningJob:
+		return "running Job, a restart could fail or complete it"
+	default:
+		return ""
+	}
 }

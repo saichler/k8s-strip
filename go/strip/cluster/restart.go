@@ -13,7 +13,7 @@ import (
 
 // restartPods deletes the namespace's managed pods, so that their controllers
 // recreate them through the webhook. Deleting, unlike a rolling update, also
-// works for Jobs and operator-owned pods and cannot get stuck on Pending pods.
+// works for waiting Jobs and operator-owned pods and cannot get stuck on Pending pods.
 func restartPods(ctx context.Context, client kubernetes.Interface, namespace string) error {
 	pods, err := client.CoreV1().Pods(namespace).List(ctx, metav1.ListOptions{})
 	if err != nil {

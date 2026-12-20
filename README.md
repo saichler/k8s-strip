@@ -57,8 +57,12 @@ To change the admin password, replace the Secret and run
 
 - **Pods without a controller** are not restarted, because nothing would recreate them. The
   UI lists them as "Needs manual restart".
+- **Running Jobs** are not restarted either and are listed the same way. Deleting the pod of a
+  running Job can fail the Job, or make Kubernetes report it as complete. Job pods that are
+  still waiting for a node are restarted; with `backoffLimit: 0` that fails the Job.
 - **ResourceQuotas** on CPU or memory, and **LimitRanges** with a minimum, maximum or ratio,
-  make Kubernetes reject stripped pods. The UI shows them as conflicts.
+  make Kubernetes reject stripped pods, so the namespace's pods do not come back after
+  the restart. The UI shows them as conflicts: remove the policy or the namespace.
 - **`-Xms` outside the pod spec** cannot be removed: in a ConfigMap or Secret, inside the
   image, or added by a start script. Change it there.
 - **Java without `-Xmx`** takes up to a quarter of the host's memory once the container

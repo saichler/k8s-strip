@@ -11,7 +11,7 @@ Each phase is committed and pushed to `main` when it is finished.
 | 2 Cluster control | Done | `go/strip/cluster`, `go/strip/config/store.go`. Proven against a real API server in phase 5 |
 | 3 UI and API | Done | `go/strip/webui`, wiring in `go/strip/app` and `go/main.go` |
 | 4 Packaging | Done | Image is in Harbor project `k8s-strip` (private); `k8s/kind-start.sh` deploys it |
-| 5 End-to-end verification | In progress | Cluster `k8s-strip-e2e`, tests in `e2e/` |
+| 5 End-to-end verification | Done | 17 of 17 tests pass, twice in a row, with the image pulled from Harbor |
 
 ## How to verify
 
@@ -26,3 +26,9 @@ Each phase is committed and pushed to `main` when it is finished.
 - Phase 2 done. Keep `client-go` pinned when running `go mod tidy`; check that `go.mod` still says 0.37.0 and Go 1.26.
 - Phase 3 done.
 - Phase 4 done: Harbor project created, image pushed, KIND deployment ready.
+- Phase 5 done. Found and fixed by the tests:
+  - Deleting the pod of a running Job can make Kubernetes report the Job as complete or failed.
+    Running Jobs are now left alone and flagged in the UI (plan D3, test E9).
+  - The Remove button wrapped on phones with long namespace names.
+- The session expiry time is tested in `go/tests`; the browser test covers a session the server no longer knows.
+- **All phases are complete.** The KIND cluster `k8s-strip-e2e` is still running; `k8s/kind-stop.sh` deletes it.

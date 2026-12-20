@@ -1,6 +1,6 @@
 # Plan: k8s-strip
 
-Status: **approved** (2026-12-20). Nothing is implemented yet.
+Status: **approved** (2026-12-20). Execution status: [PROGRESS.md](PROGRESS.md).
 
 k8s-strip is a standalone Kubernetes admission component for testbeds and KIND
 clusters. Pods created in the configured namespaces lose their CPU and memory
@@ -14,7 +14,7 @@ sets a replacement value. It uses no Layer 8 components, libraries or base image
 |---|---|---|
 | D1 | Java | Remove `-Xms` only. `-Xmx` is untouched and nothing is injected |
 | D2 | Scope | Listed namespaces, or `*` for all namespaces except the system ones. A config change restarts the pods in every covered namespace |
-| D3 | Pods with no controller (bare pods) | Not deleted, because nothing would recreate them. Shown in the UI as "needs manual restart" |
+| D3 | Pods with no controller (bare pods), and pods of running Jobs | Not deleted, because nothing would recreate them, or the Job could fail or falsely complete. Shown in the UI as "needs manual restart" |
 | D4 | UI access | Login with one admin user |
 
 Namespaces that a change *removes* from coverage are restarted too. Otherwise their pods would stay stripped until something else restarts them.
@@ -46,7 +46,7 @@ Design points:
 - **LimitRange.** Kubernetes can re-add default requests after a webhook changes a
   pod. `reinvocationPolicy: IfNeeded` should strip them again; the e2e tests verify it.
 - **Conflicts that cannot be stripped.** A ResourceQuota on CPU/memory, or a
-  LimitRange with a `min`, makes Kubernetes *reject* pods without requests. The UI
+  LimitRange with a `min`, `max` or ratio, makes Kubernetes *reject* pods without requests. The UI
   shows these as conflicts. k8s-strip does not modify or delete them.
 - **Huge pages.** Kubernetes requires CPU or memory alongside huge pages, so such pods
   are left unchanged and reported.
@@ -108,9 +108,10 @@ minute or more. On a change:
    retried with a bounded timeout. Otherwise pods could restart before the webhook applies.
 4. **Restart** by deleting the pods in all covered namespaces, and in those just removed from
    coverage (D2), so their controllers recreate them.
-   This covers Deployments, StatefulSets, DaemonSets, Jobs and operator-owned pods, and
+   This covers Deployments, StatefulSets, DaemonSets, waiting Jobs and operator-owned pods, and
    avoids rolling updates that get stuck on Pending pods. Finished, terminating, static
-   and bare pods are skipped. It bypasses PodDisruptionBudgets, which suits testbeds only.
+   and bare pods are skipped, and so are running Jobs: deleting their pods can fail a Job
+   or make Kubernetes report it as complete (found in phase 5). It bypasses PodDisruptionBudgets, which suits testbeds only.
 5. **Record** the applied config in an annotation, so restarting k8s-strip does not
    restart pods again, and a change made while it was down is still applied.
 
@@ -165,6 +166,7 @@ go/
   strip/config/        parse, validate, watch, save
   strip/admission/     AdmissionReview handler, patch builder, TLS
   strip/cluster/       webhook sync, pod classification, restart
+  strip/app/           assembles and runs the parts
   strip/webui/         login, API and embedded page
   tests/               all Go tests, through HTTP endpoints only
   Dockerfile, build.sh
@@ -224,7 +226,7 @@ marked **Cluster** check Kubernetes behavior and need no browser. Both live in `
 | E6 Same change with `kubectl edit` | Browser | Same result, and the UI shows it |
 | E7 Invalid config | Browser | Error visible in the UI, nothing restarted, old config active |
 | E8 LimitRange defaults; ResourceQuota on CPU | Browser | Defaults stripped; quota shown as a conflict |
-| E9 Bare pod | Browser | Not deleted; UI shows "needs manual restart" |
+| E9 Bare pod; running Job | Browser | Not deleted; UI shows "needs manual restart" |
 | E10 k8s-strip pod restarted | Cluster | No workload restarts; a change made while it was down is applied |
 | E11 Manifest re-applied, then deleted | Cluster | Namespace list survives; after deletion pods are created normally |
 | E12 System namespace named explicitly | Browser | Refused with a visible message in the UI; also rejected by the config validation |
