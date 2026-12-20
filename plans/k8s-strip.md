@@ -234,6 +234,8 @@ marked **Cluster** check Kubernetes behavior and need no browser. Both live in `
 | E13 `*` added, then removed | Browser | All non-system pods restarted and stripped; system pods have the same UIDs as before; a namespace created later is covered; after removal, requests are back |
 | E14 Login | Browser | Wrong password, no session and expired session are refused on every API call; correct login and logout work; no Secret means no start |
 | E15 Small screen: login, status, add, remove | Browser | Same flows work at phone size with touch; nothing is cut off or overlapping |
+| E16 Every other screen, popup, button and field, see [COVERAGE.md](../e2e/COVERAGE.md) | Browser, desktop and phone size | Each element works, including its error and empty states |
+| E17 A cluster policy that rejects unknown images | Cluster | Config changes are still applied |
 
 ## 8. Traceability
 
@@ -248,13 +250,13 @@ One platform: a single responsive web page, tested at desktop and phone size.
 | 5 | Config change restarts the pods | 2 | E5, E6, E9, E10, E13 |
 | 6 | UI shows the namespaces | 3 | E5, E6, E8, E15 |
 | 7 | UI adds and removes namespaces | 3 | E5, E12, E15 |
-| 8 | End-to-end test on KIND | 5 | E1-E15 |
+| 8 | End-to-end test on KIND | 5 | E1-E17 |
 | 9 | Deployment manifest | 4 | E11 |
 | 10 | Image in the documented registry | 4 | Phase 5 pulls from Harbor |
 | 11 | No Layer 8 components | all | Review of `go.mod`, Dockerfile and UI |
 | 12 | `*` covers all but the system namespaces | 1, 2 | E13 |
 | 13 | Admin user for the UI | 3 | E14 |
-| 14 | Playwright UI tests against the KIND cluster | 5 | E5-E9, E12-E15 |
+| 14 | Playwright UI tests against the KIND cluster | 5 | E5-E9, E12-E16 |
 
 ## 9. Rule compliance
 

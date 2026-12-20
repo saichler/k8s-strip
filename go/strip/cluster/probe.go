@@ -67,14 +67,21 @@ func (p *Prober) waitFor(ctx context.Context, namespace string, covered bool) er
 		if isGone(lastErr) {
 			return true, nil
 		}
-		// Forbidden is a quota or policy decision, taken after the webhook.
-		conclusive := lastErr == nil || apierrors.IsForbidden(lastErr)
-		return conclusive && seen == covered, nil
+		if covered {
+			return seen, nil
+		}
+		return !seen && passedWebhooks(lastErr), nil
 	})
 	if err != nil {
 		return fmt.Errorf("webhook change is not active in namespace %s (last probe error: %v): %w", namespace, lastErr, err)
 	}
 	return nil
+}
+
+// passedWebhooks is true when the request got past the mutating webhooks: it
+// succeeded, or a quota or policy, which decide later, rejected it.
+func passedWebhooks(err error) bool {
+	return err == nil || apierrors.IsForbidden(err) || apierrors.IsInvalid(err) || apierrors.IsBadRequest(err)
 }
 
 // isGone is true when the namespace was deleted in the meantime.

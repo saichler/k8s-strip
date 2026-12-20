@@ -10,8 +10,8 @@ export default defineConfig({
   use: { ignoreHTTPSErrors: true, screenshot: 'only-on-failure' },
   projects: [
     { name: 'cluster', testMatch: 'cluster.spec.ts' },
-    { name: 'desktop', testMatch: 'ui.spec.ts', use: { ...devices['Desktop Chrome'] } },
-    { name: 'phone', testMatch: 'phone.spec.ts', use: { ...devices['Pixel 7'] } },
+    { name: 'desktop', testMatch: ['ui.spec.ts', 'screens.spec.ts'], use: { ...devices['Desktop Chrome'] } },
+    { name: 'phone', testMatch: ['phone.spec.ts', 'screens.spec.ts'], use: { ...devices['Pixel 7'] } },
     // Removes k8s-strip and installs it again, so it runs last.
     { name: 'install', testMatch: 'install.spec.ts', dependencies: ['cluster', 'desktop', 'phone'] },
   ],

@@ -11,7 +11,7 @@ Each phase is committed and pushed to `main` when it is finished.
 | 2 Cluster control | Done | `go/strip/cluster`, `go/strip/config/store.go`. Proven against a real API server in phase 5 |
 | 3 UI and API | Done | `go/strip/webui`, wiring in `go/strip/app` and `go/main.go` |
 | 4 Packaging | Done | Image is in Harbor project `k8s-strip` (private); `k8s/kind-start.sh` deploys it |
-| 5 End-to-end verification | Done | 18 of 18 tests pass, twice in a row, with the image pulled from Harbor |
+| 5 End-to-end verification | Done | 39 of 39 tests pass, with the image pulled from Harbor |
 
 ## How to verify
 
@@ -33,3 +33,7 @@ Each phase is committed and pushed to `main` when it is finished.
 - The session expiry time is tested in `go/tests`; the browser test covers a session the server no longer knows.
 - **All phases are complete.** The KIND cluster `k8s-strip-e2e` is still running; `k8s/kind-stop.sh` deletes it.
 - After phase 5: the confirmation could omit a namespace added seconds before, because it used the page's status. The server now names the affected namespaces (`/api/affected-namespaces`), with a regression test in E5.
+- UI coverage review: `e2e/COVERAGE.md` maps every UI element to its test, with the new tests in
+  `e2e/tests/screens.spec.ts`. The browser tests run every line of `app.js`.
+- Found by the new tests: a policy that rejects the check pod (for example, only images from one
+  registry) blocked config changes. Fixed in `go/strip/cluster/probe.go`, test E17.

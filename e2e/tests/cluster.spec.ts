@@ -138,3 +138,41 @@ test('E10 restarting k8s-strip restarts no workload, and changes made meanwhile 
   const restored = await kube.waitRunning(namespace, 3, kube.podUids(namespace).filter((uid) => before.includes(uid)));
   for (const pod of restored) expect(kube.computeOf(pod)).toHaveLength(4);
 });
+
+test('E17 a cluster policy that rejects unknown images does not block config changes', async ({ newNamespace }) => {
+  const namespace = newNamespace('policy');
+  kube.apply(kube.deployment(namespace));
+  const before = (await kube.waitRunning(namespace, 2)).map((pod) => pod.metadata.uid);
+  const metadata = { name: 'e2e-images' };
+  const apiVersion = 'admissionregistration.k8s.io/v1';
+  kube.apply(
+    { apiVersion, kind: 'ValidatingAdmissionPolicy', metadata, spec: {
+      failurePolicy: 'Fail',
+      matchConstraints: { resourceRules: [{ apiGroups: [''], apiVersions: ['v1'], operations: ['CREATE'], resources: ['pods'] }] },
+      validations: [{ expression: "object.spec.containers.all(c, c.image.startsWith('registry.k8s.io/'))", message: 'image is not allowed' }],
+    } },
+    { apiVersion, kind: 'ValidatingAdmissionPolicyBinding', metadata, spec: {
+      policyName: 'e2e-images', validationActions: ['Deny'],
+      matchResources: { namespaceSelector: { matchLabels: { 'kubernetes.io/metadata.name': namespace } } },
+    } },
+  );
+  try {
+    const foreign = { ...kube.barePod(namespace, 'foreign'), spec: kube.podSpec({ name: 'main', image: 'example.com/foreign' }) };
+    await expect.poll(() => {
+      try {
+        kube.kubectl(['create', '--dry-run=server', '-f', '-'], JSON.stringify(foreign));
+        return 'created';
+      } catch (error) {
+        return String(error);
+      }
+    }, { timeout: 30_000 }).toContain('image is not allowed');
+    await kube.configure([namespace]);
+    const stripped = await kube.waitRunning(namespace, 2, before);
+    expect(stripped.flatMap(kube.computeOf)).toEqual([]);
+    await kube.configure([]);
+    const restored = await kube.waitRunning(namespace, 2, stripped.map((pod) => pod.metadata.uid));
+    for (const pod of restored) expect(kube.computeOf(pod)).toHaveLength(4);
+  } finally {
+    kube.kubectl(['delete', 'validatingadmissionpolicybinding,validatingadmissionpolicy', 'e2e-images']);
+  }
+});
