@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds the k8s-strip image and pushes it to Harbor.
-# Log in once per machine: ../../l8secure/harbor/harbor-login.sh k8s-strip
+# Pulling is public, but pushing needs a login, once per machine:
+#   ../../l8secure/harbor/harbor-login.sh k8s-strip
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 

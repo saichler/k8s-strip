@@ -71,8 +71,13 @@ For example:
 ### Requirements
 
 - A Kubernetes cluster and `kubectl` with cluster-admin rights. Tested with Kubernetes 1.37.
-- Cluster nodes that can reach `registry.layer-8.dev:44443`, and credentials for its private
-  `k8s-strip` project.
+- Cluster nodes that can reach `registry.layer-8.dev:44443`.
+
+The image is public, so no registry account or pull secret is needed:
+
+```
+registry.layer-8.dev:44443/k8s-strip/k8s-strip:latest
+```
 
 ### Try it on a new KIND cluster
 
@@ -81,9 +86,7 @@ k8s/kind-start.sh
 ```
 
 This creates the cluster `k8s-strip-e2e`, deploys k8s-strip and prints how to open the UI and
-read the generated admin password. It expects the registry credentials in
-`../l8secure/harbor`; set `HARBOR_DIR` if they are elsewhere. `k8s/kind-stop.sh` deletes the
-cluster.
+read the generated admin password. `k8s/kind-stop.sh` deletes the cluster.
 
 ### Install on an existing cluster
 
@@ -95,17 +98,7 @@ cluster.
      --from-literal=username=admin --from-literal=password='<password>'
    ```
 
-2. Add the credentials that pull the image:
-
-   ```bash
-   kubectl -n k8s-strip create secret docker-registry harbor-pull \
-     --docker-server=registry.layer-8.dev:44443 \
-     --docker-username='<user>' --docker-password='<password>'
-   ```
-
-   A pull-only robot account is the safest choice.
-
-3. Deploy:
+2. Deploy:
 
    ```bash
    kubectl apply -f k8s/k8s-strip-config.yaml
@@ -239,7 +232,7 @@ kubectl -n k8s-strip rollout restart deployment/k8s-strip
 
 ```bash
 (cd go && go test ./tests/...)           # needs Go 1.26
-go/build.sh                              # builds the image and pushes it to the registry
+go/build.sh                              # builds the image and pushes it (needs a registry login)
 
 k8s/kind-start.sh                        # creates the test cluster
 (cd e2e && npm ci && npx playwright install chromium && npm test)

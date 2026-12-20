@@ -43,7 +43,7 @@ test('E11 upgrade keeps the namespaces, uninstall leaves nothing blocked', async
   kube.kubectl(['-n', namespace, 'scale', 'deployment/app', '--replicas=2']);
   expect((await kube.waitRunning(namespace, 2)).flatMap(kube.computeOf)).toEqual([]);
 
-  const secrets = [secret('k8s-strip-admin'), secret('harbor-pull')];
+  const admin = secret('k8s-strip-admin');
   try {
     kube.kubectl(['delete', '-f', MANIFEST, '--timeout=120s']);
     kube.kubectl(['-n', namespace, 'rollout', 'restart', 'deployment/app']);
@@ -51,7 +51,7 @@ test('E11 upgrade keeps the namespaces, uninstall leaves nothing blocked', async
     await expect.poll(() => kube.pods(namespace).map((pod) => kube.computeOf(pod).length)).toEqual([4, 4]);
   } finally {
     kube.apply(namespaceObject());
-    kube.apply(...secrets);
+    kube.apply(admin);
     kube.kubectl(['apply', '-f', CONFIG]);
     kube.kubectl(['apply', '-f', MANIFEST]);
     kube.waitSelfReady();

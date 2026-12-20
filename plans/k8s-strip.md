@@ -187,9 +187,9 @@ plans/
   and limit ranges; update only its own ConfigMap and webhook config.
 - **Dependencies:** `k8s.io/client-go`, `api`, `apimachinery` and `sigs.k8s.io/yaml`.
 - **Image:** `registry.layer-8.dev:44443/k8s-strip/k8s-strip:latest`, built from pinned
-  public `golang` and `distroless/static` images. Private Harbor project with the
-  `harbor-pull` secret and `imagePullPolicy: Always`, per the registry runbook and
-  deployment guidelines.
+  public `golang` and `distroless/static` images. Public Harbor project, so no pull
+  credentials are needed (changed from private on 2026-12-20). `imagePullPolicy: Always`, per
+  the deployment guidelines.
 - One manifest serves all environments, as there is no storage to vary.
 
 ## 7. Phases

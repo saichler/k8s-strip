@@ -10,7 +10,7 @@ Each phase is committed and pushed to `main` when it is finished.
 | 1 Config and admission | Done | `go/strip/config`, `go/strip/admission`, tests in `go/tests` |
 | 2 Cluster control | Done | `go/strip/cluster`, `go/strip/config/store.go`. Proven against a real API server in phase 5 |
 | 3 UI and API | Done | `go/strip/webui`, wiring in `go/strip/app` and `go/main.go` |
-| 4 Packaging | Done | Image is in Harbor project `k8s-strip` (private); `k8s/kind-start.sh` deploys it |
+| 4 Packaging | Done | Image is in Harbor project `k8s-strip` (public); `k8s/kind-start.sh` deploys it |
 | 5 End-to-end verification | Done | 39 of 39 tests pass, with the image pulled from Harbor |
 
 ## How to verify
@@ -37,3 +37,4 @@ Each phase is committed and pushed to `main` when it is finished.
   `e2e/tests/screens.spec.ts`. The browser tests run every line of `app.js`.
 - Found by the new tests: a policy that rejects the check pod (for example, only images from one
   registry) blocked config changes. Fixed in `go/strip/cluster/probe.go`, test E17.
+- The Harbor project is now public: the manifest, the KIND script and the README no longer use pull credentials.

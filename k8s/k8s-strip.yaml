@@ -121,8 +121,6 @@ spec:
         app: k8s-strip
     spec:
       serviceAccountName: k8s-strip
-      imagePullSecrets:
-        - name: harbor-pull
       securityContext:
         runAsNonRoot: true
         seccompProfile:
