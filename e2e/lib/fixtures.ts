@@ -74,10 +74,14 @@ export async function login(page: Page, password: string): Promise<void> {
   await page.getByRole('button', { name: 'Log in' }).click();
 }
 
-/** Opens the confirmation for adding an entry. */
-export async function startAdd(page: Page, name: string): Promise<void> {
+export async function submitAdd(page: Page, name: string): Promise<void> {
   await page.getByLabel('Add a namespace').fill(name);
   await page.getByRole('button', { name: 'Add', exact: true }).click();
+}
+
+/** Opens the confirmation for adding an entry. */
+export async function startAdd(page: Page, name: string): Promise<void> {
+  await submitAdd(page, name);
   await expect(page.getByRole('dialog')).toContainText(`Add ${name}?`);
 }
 

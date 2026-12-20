@@ -201,8 +201,7 @@ func (c *Controller) restart(ctx context.Context, cfg *config.Config, previous [
 		if namespace.Status.Phase == corev1.NamespaceTerminating {
 			continue
 		}
-		wasCovered := slices.ContainsFunc(previous, func(old *config.Config) bool { return old.Covers(namespace.Name) })
-		if cfg.Covers(namespace.Name) || wasCovered {
+		if coveredByAny(append(previous, cfg), namespace.Name) {
 			affected = append(affected, namespace.Name)
 		}
 	}
@@ -216,6 +215,12 @@ func (c *Controller) restart(ctx context.Context, cfg *config.Config, previous [
 		errs = append(errs, restartPods(ctx, c.client, namespace))
 	}
 	return errors.Join(errs...)
+}
+
+// coveredByAny decides which namespaces restart: those covered by the new
+// config, and those covered by one that it replaces.
+func coveredByAny(configs []*config.Config, namespace string) bool {
+	return slices.ContainsFunc(configs, func(cfg *config.Config) bool { return cfg.Covers(namespace) })
 }
 
 func (c *Controller) activeConfig() *config.Config {
@@ -263,4 +268,31 @@ func (c *Controller) Status() (*Status, error) {
 // Candidates returns the existing namespaces that can be added to the config.
 func (c *Controller) Candidates() ([]string, error) {
 	return c.reporter.existing()
+}
+
+// Affected returns the existing namespaces whose pods restart when the stored
+// config changes now. entry is the one about to be added, or empty. It counts
+// stored changes that are not active yet, which the status does not show.
+func (c *Controller) Affected(ctx context.Context, entry string) ([]string, error) {
+	configMap, err := c.store.Get(ctx)
+	if err != nil {
+		return nil, err
+	}
+	stored, err := config.ReadStored(configMap)
+	if err != nil {
+		return nil, err
+	}
+	applied, err := config.Applied(configMap)
+	if err != nil {
+		return nil, err
+	}
+	configs := []*config.Config{stored, applied, c.activeConfig()}
+	if entry != "" {
+		configs = append(configs, &config.Config{Namespaces: []string{entry}})
+	}
+	existing, err := c.reporter.existing()
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(existing, func(name string) bool { return !coveredByAny(configs, name) }), nil
 }

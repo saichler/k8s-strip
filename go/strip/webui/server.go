@@ -26,6 +26,9 @@ type Cluster interface {
 	Ready() bool
 	Status() (*cluster.Status, error)
 	Candidates() ([]string, error)
+	// Affected names the namespaces that restart on a change. entry is the one
+	// to be added, or empty.
+	Affected(ctx context.Context, entry string) ([]string, error)
 }
 
 // Entries is what the UI changes.
@@ -69,6 +72,7 @@ func NewHandler(clusterState Cluster, entries Entries, admin *Admin, sessionLife
 	api.HandleFunc("POST /api/logout", s.logout)
 	api.HandleFunc("GET /api/status", s.status)
 	api.HandleFunc("GET /api/cluster-namespaces", s.candidates)
+	api.HandleFunc("GET /api/affected-namespaces", s.affected)
 	api.HandleFunc("POST /api/namespaces", s.add)
 	api.HandleFunc("DELETE /api/namespaces/{name}", s.remove)
 
@@ -156,6 +160,24 @@ func (s *server) candidates(w http.ResponseWriter, _ *http.Request) {
 	respond(w, http.StatusOK, &namespaceList{Namespaces: names})
 }
 
+// affected previews a change: ?add=<entry> for an addition, nothing for a removal.
+func (s *server) affected(w http.ResponseWriter, r *http.Request) {
+	entry := ""
+	if r.URL.Query().Has("add") {
+		entry = r.URL.Query().Get("add")
+		if err := config.ValidateEntry(entry); err != nil {
+			respondError(w, http.StatusBadRequest, err)
+			return
+		}
+	}
+	names, err := s.cluster.Affected(r.Context(), entry)
+	if err != nil {
+		respondChangeError(w, err)
+		return
+	}
+	respond(w, http.StatusOK, &namespaceList{Namespaces: names})
+}
+
 func (s *server) add(w http.ResponseWriter, r *http.Request) {
 	request := &namespaceRequest{}
 	if !readBody(w, r, request) {
@@ -174,10 +196,16 @@ func (s *server) remove(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) finishChange(w http.ResponseWriter, action, name string, err error) {
+	if err != nil {
+		respondChangeError(w, err)
+		return
+	}
+	slog.Info("namespace "+action, "name", name)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func respondChangeError(w http.ResponseWriter, err error) {
 	switch {
-	case err == nil:
-		slog.Info("namespace "+action, "name", name)
-		w.WriteHeader(http.StatusNoContent)
 	case errors.Is(err, config.ErrNotListed):
 		respondError(w, http.StatusNotFound, err)
 	case errors.Is(err, config.ErrAlreadyListed), errors.Is(err, config.ErrInvalidStored):

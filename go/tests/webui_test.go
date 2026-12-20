@@ -105,7 +105,7 @@ func (u *ui) entries() []string {
 func (u *ui) expectLoginRequired() {
 	u.t.Helper()
 	for _, endpoint := range [][2]string{
-		{"GET", "/api/status"}, {"GET", "/api/cluster-namespaces"}, {"POST", "/api/namespaces"},
+		{"GET", "/api/status"}, {"GET", "/api/cluster-namespaces"}, {"GET", "/api/affected-namespaces"}, {"POST", "/api/namespaces"},
 		{"DELETE", "/api/namespaces/a"}, {"POST", "/api/logout"}, {"GET", "/api/unknown"},
 	} {
 		u.expect(http.StatusUnauthorized, endpoint[0], endpoint[1], "{}")
@@ -183,6 +183,8 @@ func TestRejectsBadInput(t *testing.T) {
 		`{"name":"a","extra":1}`, `not json`} {
 		u.expect(http.StatusBadRequest, "POST", "/api/namespaces", body)
 	}
+	u.expect(http.StatusBadRequest, "GET", "/api/affected-namespaces?add=kube-system", "")
+	u.expect(http.StatusBadRequest, "GET", "/api/affected-namespaces?add=", "")
 	u.expect(http.StatusForbidden, "POST", "/api/namespaces", `{"name":"a"}`, "Origin", "https://evil.example")
 	if got := u.entries(); len(got) != 0 {
 		t.Errorf("entries: %v", got)
@@ -192,6 +194,7 @@ func TestRejectsBadInput(t *testing.T) {
 func TestInvalidStoredConfigIsNotOverwritten(t *testing.T) {
 	u := startUI(t, "namespaces: [kube-system]", time.Hour)
 	u.expect(http.StatusNoContent, "POST", "/api/login", goodLogin)
+	u.expect(http.StatusConflict, "GET", "/api/affected-namespaces", "")
 	text := u.expect(http.StatusConflict, "POST", "/api/namespaces", `{"name":"a"}`)
 	answer := map[string]string{}
 	if err := json.Unmarshal([]byte(text), &answer); err != nil || !strings.Contains(answer["error"], "fix the ConfigMap") {

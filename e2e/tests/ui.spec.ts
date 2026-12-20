@@ -1,4 +1,4 @@
-import { addEntry, entry, expect, login, namespaceRow, removeEntry, startAdd, test } from '../lib/fixtures';
+import { addEntry, entry, expect, login, namespaceRow, removeEntry, startAdd, submitAdd, test } from '../lib/fixtures';
 import * as kube from '../lib/kube';
 
 const ROLLOUT = { timeout: 90_000 };
@@ -21,7 +21,8 @@ test('E5 add and remove a namespace', async ({ app, newNamespace }) => {
   expect(stripped.flatMap(kube.computeOf)).toEqual([]);
   await expect(namespaceRow(app, namespace)).toContainText('2 of 2 stripped', ROLLOUT);
 
-  await startAddExpectingDuplicate(app, namespace);
+  await submitAdd(app, namespace);
+  await expect(app.getByText(`"${namespace}" is already in the list`)).toBeVisible();
 
   await kube.waitApplied([namespace]);
   await removeEntry(app, namespace);
@@ -30,11 +31,27 @@ test('E5 add and remove a namespace', async ({ app, newNamespace }) => {
   for (const pod of restored) expect(kube.computeOf(pod)).toHaveLength(4);
 });
 
-async function startAddExpectingDuplicate(app: import('@playwright/test').Page, namespace: string) {
-  await app.getByLabel('Add a namespace').fill(namespace);
-  await app.getByRole('button', { name: 'Add', exact: true }).click();
-  await expect(app.getByText(`"${namespace}" is already in the list`)).toBeVisible();
-}
+test('E5 the confirmation names every namespace even when the page is out of date', async ({ app, newNamespace }) => {
+  const first = newNamespace('first');
+  const second = newNamespace('second');
+  const dialog = app.getByRole('dialog').getByRole('listitem');
+  // Freeze the page in its current state, with nothing configured.
+  const stale = await (await app.request.get(new URL('/api/status', app.url()).href)).text();
+  await app.route('**/api/status', (route) => route.fulfill({ contentType: 'application/json', body: stale }));
+  await kube.configure([first]);
+
+  await startAdd(app, second);
+  await expect(dialog).toHaveText([first, second]);
+  await app.getByRole('button', { name: 'Cancel' }).click();
+
+  await app.unroute('**/api/status');
+  await expect(entry(app, first)).toBeVisible();
+  const oneEntry = await (await app.request.get(new URL('/api/status', app.url()).href)).text();
+  await app.route('**/api/status', (route) => route.fulfill({ contentType: 'application/json', body: oneEntry }));
+  await kube.configure([first, second]);
+  await app.getByRole('button', { name: `Remove ${first}`, exact: true }).click();
+  await expect(dialog).toHaveText([first, second]);
+});
 
 test('E6 a change made with kubectl shows up and is applied', async ({ app, newNamespace, reserveName }) => {
   const namespace = newNamespace('edit');
@@ -67,10 +84,11 @@ test('E7 an invalid config is reported and changes nothing', async ({ app, newNa
   await expect(app.locator('#errors')).toContainText('the previous one stays active');
   await expect(entry(app, namespace)).toBeVisible();
   expect(kube.podUids(namespace)).toEqual(before);
-  await startAdd(app, 'another');
-  await app.getByRole('button', { name: 'Add and restart' }).click();
-  await expect(app.locator('#confirm-error')).toContainText('fix the ConfigMap first');
-  await app.getByRole('button', { name: 'Cancel' }).click();
+  await submitAdd(app, 'another');
+  await expect(app.locator('#add-error')).toContainText('fix the ConfigMap first');
+  await app.getByRole('button', { name: `Remove ${namespace}`, exact: true }).click();
+  await expect(app.locator('#entries-error')).toContainText('fix the ConfigMap first');
+  await expect(app.getByRole('dialog')).toBeHidden();
 
   kube.writeConfig(kube.configYaml([namespace]));
   await expect(app.locator('#errors')).toBeEmpty();
@@ -139,9 +157,8 @@ test('E9 a running Job is not disturbed but flagged', async ({ app, newNamespace
 });
 
 test('E12 system namespaces are refused', async ({ app }) => {
-  await startAdd(app, 'kube-system');
-  await app.getByRole('button', { name: 'Add and restart' }).click();
-  await expect(app.locator('#confirm-error')).toContainText('"kube-system" is a system namespace and cannot be stripped');
+  await submitAdd(app, 'kube-system');
+  await expect(app.locator('#add-error')).toContainText('"kube-system" is a system namespace and cannot be stripped');
   expect(kube.readConfig()).not.toContain('kube-system');
 });
 
@@ -175,7 +192,7 @@ test('E13 * covers everything except the system namespaces', async ({ app, newNa
 
 test('E14 login, logout and ended sessions', async ({ page, uiUrl, context }) => {
   const refused = async () => {
-    for (const [method, path] of [['GET', 'status'], ['GET', 'cluster-namespaces'], ['POST', 'namespaces'], ['DELETE', 'namespaces/a']]) {
+    for (const [method, path] of [['GET', 'status'], ['GET', 'cluster-namespaces'], ['GET', 'affected-namespaces'], ['POST', 'namespaces'], ['DELETE', 'namespaces/a']]) {
       const response = await page.request.fetch(`${uiUrl}/api/${path}`, { method });
       expect(response.status(), `${method} ${path}`).toBe(401);
     }

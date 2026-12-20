@@ -77,7 +77,7 @@ function renderEntries() {
     const button = element('button', '', 'Remove');
     button.type = 'button';
     button.setAttribute('aria-label', `Remove ${entry}`);
-    button.addEventListener('click', () => confirmRemove(entry));
+    button.addEventListener('click', () => attempt('entries-error', () => confirmRemove(entry)));
     item.append(element('span', '', name), button);
     return item;
   }));
@@ -141,7 +141,6 @@ async function loadCandidates() {
     option.value = name;
     return option;
   }));
-  return namespaces;
 }
 
 // Runs a user action and shows its error where the user is looking.
@@ -182,23 +181,18 @@ function confirmChange(title, button, namespaces, change) {
   byId('confirm').showModal();
 }
 
-function coveredNames() {
-  return status.namespaces.filter((namespace) => namespace.exists).map((namespace) => namespace.name);
-}
-
 async function confirmAdd(name) {
   if (status.entries.includes(name)) throw new Error(`"${name}" is already in the list`);
-  const existing = await loadCandidates();
-  const covered = coveredNames();
-  const affected = existing.filter((other) => name === ALL_NAMESPACES || other === name || covered.includes(other));
-  confirmChange(`Add ${name}?`, 'Add and restart', affected, async () => {
+  const { namespaces } = await call('GET', `/api/affected-namespaces?add=${encodeURIComponent(name)}`);
+  confirmChange(`Add ${name}?`, 'Add and restart', namespaces, async () => {
     await call('POST', '/api/namespaces', { name });
     byId('add-form').reset();
   });
 }
 
-function confirmRemove(entry) {
-  confirmChange(`Remove ${entry}?`, 'Remove and restart', coveredNames(),
+async function confirmRemove(entry) {
+  const { namespaces } = await call('GET', '/api/affected-namespaces');
+  confirmChange(`Remove ${entry}?`, 'Remove and restart', namespaces,
     () => call('DELETE', `/api/namespaces/${encodeURIComponent(entry)}`));
 }
 

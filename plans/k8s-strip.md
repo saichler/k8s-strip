@@ -132,6 +132,7 @@ One responsive page in plain HTML/CSS/JS, embedded in the binary. It shows:
 | POST | `/api/login`, `/api/logout` | Start and end the admin session |
 | GET | `/api/status` | Configured entries, covered namespaces, counts, conflicts, errors |
 | GET | `/api/cluster-namespaces` | Choices for the add control |
+| GET | `/api/affected-namespaces` | Namespaces that would restart; `?add=<name>` for an addition |
 | POST | `/api/namespaces` | Add `{"name": "..."}` |
 | DELETE | `/api/namespaces/{name}` | Remove |
 | GET | `/healthz` | Probes (the only data endpoint without login) |

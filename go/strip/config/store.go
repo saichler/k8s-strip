@@ -51,6 +51,16 @@ func Read(configMap *corev1.ConfigMap) (*Config, error) {
 	return Parse([]byte(data))
 }
 
+// ReadStored is Read for changes made through the UI, which must not touch a
+// config that has to be repaired first.
+func ReadStored(configMap *corev1.ConfigMap) (*Config, error) {
+	cfg, err := Read(configMap)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrInvalidStored, err)
+	}
+	return cfg, nil
+}
+
 // Applied returns the last applied config. Before the first one it is empty.
 func Applied(configMap *corev1.ConfigMap) (*Config, error) {
 	applied := &Config{}
@@ -120,9 +130,9 @@ func (s *Store) edit(ctx context.Context, change func(entries []string) ([]strin
 		if err != nil {
 			return err
 		}
-		cfg, err := Read(configMap)
+		cfg, err := ReadStored(configMap)
 		if err != nil {
-			return fmt.Errorf("%w: %w", ErrInvalidStored, err)
+			return err
 		}
 		if cfg.Namespaces, err = change(cfg.Namespaces); err != nil {
 			return err

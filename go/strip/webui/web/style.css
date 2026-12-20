@@ -59,6 +59,7 @@ button:disabled { opacity: 0.6; cursor: default; }
 .row input { flex: 1; min-width: 0; }
 .error-text { color: var(--error); overflow-wrap: anywhere; }
 .error-text:not(:empty) { margin-top: 0.5rem; }
+#entries-error:not(:empty) { margin: 0 0 1rem; }
 
 .banner { padding: 0.75rem 1rem; border-radius: 8px; overflow-wrap: anywhere; white-space: pre-line; }
 .banner + .banner { margin-top: 0.5rem; }
