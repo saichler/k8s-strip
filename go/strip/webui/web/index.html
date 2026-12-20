@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>k8s-strip</title>
+  <link rel="icon" href="icon.svg">
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <main id="login-view" class="login" hidden>
+    <h1>k8s-strip</h1>
+    <form id="login-form">
+      <label for="username">Username</label>
+      <input id="username" autocomplete="username" autocapitalize="none" required>
+      <label for="password">Password</label>
+      <input id="password" type="password" autocomplete="current-password" required>
+      <button type="submit" class="primary">Log in</button>
+      <p id="login-error" class="error-text" role="alert"></p>
+    </form>
+  </main>
+
+  <div id="app-view" hidden>
+    <header>
+      <div>
+        <h1>k8s-strip</h1>
+        <p>New pods in these namespaces run without CPU and memory requests or limits, and without Java <code>-Xms</code>.</p>
+      </div>
+      <button id="logout">Log out</button>
+    </header>
+    <main>
+      <div id="connection-error" class="banner error" role="alert" hidden></div>
+      <div id="errors" role="alert"></div>
+      <div id="applying" class="banner info" role="status" hidden>Applying the change and restarting pods…</div>
+
+      <section aria-labelledby="entries-title">
+        <h2 id="entries-title">Configured</h2>
+        <ul id="entries"></ul>
+        <form id="add-form">
+          <label for="add-name">Add a namespace, or <code>*</code> for all except system namespaces</label>
+          <div class="row">
+            <input id="add-name" list="candidates" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+            <datalist id="candidates"></datalist>
+            <button type="submit" class="primary">Add</button>
+          </div>
+          <p id="add-error" class="error-text" role="alert"></p>
+        </form>
+      </section>
+
+      <section aria-labelledby="pods-title">
+        <h2 id="pods-title">Pods</h2>
+        <div id="namespaces"></div>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="confirm" aria-labelledby="confirm-title">
+    <h2 id="confirm-title"></h2>
+    <p id="confirm-text"></p>
+    <ul id="confirm-namespaces"></ul>
+    <p id="confirm-error" class="error-text" role="alert"></p>
+    <div class="actions">
+      <button id="confirm-cancel" type="button">Cancel</button>
+      <button id="confirm-ok" type="button" class="primary"></button>
+    </div>
+  </dialog>
+</body>
+</html>
