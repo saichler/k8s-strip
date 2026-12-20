@@ -1,0 +1,12 @@
+# The k8s-strip config file. Apply it once: applying it again overwrites the
+# namespaces that were added in the UI.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: k8s-strip-config
+  namespace: k8s-strip
+data:
+  config.yaml: |
+    # Namespaces whose pods are stripped. "*" means all of them except
+    # kube-system, kube-public, kube-node-lease, local-path-storage and k8s-strip.
+    namespaces: []

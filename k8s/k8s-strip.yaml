@@ -1,0 +1,157 @@
+# k8s-strip. See README.md for the Secrets and the ConfigMap it needs.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: k8s-strip
+---
+# k8s-strip fills in the webhook itself. The object is here so that deleting
+# this manifest also removes the webhook, which would otherwise block new pods.
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingWebhookConfiguration
+metadata:
+  name: k8s-strip
+webhooks: []
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: k8s-strip
+  namespace: k8s-strip
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: k8s-strip
+rules:
+  - apiGroups: [""]
+    resources: [namespaces, resourcequotas, limitranges]
+    verbs: [list, watch]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [list, watch, delete]
+  # Dry-run pods, used to check that a webhook change is active.
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [create]
+  - apiGroups: [admissionregistration.k8s.io]
+    resources: [mutatingwebhookconfigurations]
+    resourceNames: [k8s-strip]
+    verbs: [get, update]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: k8s-strip
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: k8s-strip
+subjects:
+  - kind: ServiceAccount
+    name: k8s-strip
+    namespace: k8s-strip
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: k8s-strip
+  namespace: k8s-strip
+rules:
+  - apiGroups: [""]
+    resources: [configmaps]
+    resourceNames: [k8s-strip-config]
+    verbs: [get, list, watch, update, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: k8s-strip
+  namespace: k8s-strip
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: k8s-strip
+subjects:
+  - kind: ServiceAccount
+    name: k8s-strip
+    namespace: k8s-strip
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: k8s-strip-webhook
+  namespace: k8s-strip
+spec:
+  selector:
+    app: k8s-strip
+  ports:
+    - port: 443
+      targetPort: webhook
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: k8s-strip-ui
+  namespace: k8s-strip
+spec:
+  selector:
+    app: k8s-strip
+  ports:
+    - port: 443
+      targetPort: ui
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: k8s-strip
+  namespace: k8s-strip
+  labels:
+    app: k8s-strip
+spec:
+  replicas: 1
+  # Two instances would overwrite each other's certificate in the webhook.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: k8s-strip
+  template:
+    metadata:
+      labels:
+        app: k8s-strip
+    spec:
+      serviceAccountName: k8s-strip
+      imagePullSecrets:
+        - name: harbor-pull
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: k8s-strip
+          image: registry.layer-8.dev:44443/k8s-strip/k8s-strip:latest
+          imagePullPolicy: Always
+          ports:
+            - name: webhook
+              containerPort: 8443
+            - name: ui
+              containerPort: 9443
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: ui
+              scheme: HTTPS
+            periodSeconds: 2
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: admin
+              mountPath: /etc/k8s-strip/admin
+              readOnly: true
+      volumes:
+        - name: admin
+          secret:
+            secretName: k8s-strip-admin
