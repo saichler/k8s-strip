@@ -32,3 +32,9 @@ go.work.sum
 # Editor/IDE
 # .idea/
 # .vscode/
+
+# k8s-strip
+go/vendor/
+e2e/node_modules/
+e2e/test-results/
+e2e/playwright-report/
