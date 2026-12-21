@@ -219,3 +219,28 @@ test('E14 login, logout and ended sessions', async ({ page, uiUrl, context }) =>
   await expect(page.getByRole('button', { name: 'Log in' })).toBeVisible();
   await refused();
 });
+
+test('E18 a webhook change that does not take effect restarts nothing and is reported', async ({ app, newNamespace }) => {
+  test.setTimeout(360_000);
+  const namespace = newNamespace('stuck');
+  kube.apply(kube.deployment(namespace));
+  const original = (await kube.waitRunning(namespace, 2)).map((pod) => pod.metadata.uid);
+  // k8s-strip never sees a pod of this namespace, so it cannot prove that its
+  // webhook covers it.
+  const unblock = await kube.blockWebhook(namespace);
+  try {
+    await addEntry(app, namespace);
+    await expect(app.locator('#errors')).toContainText(`webhook change is not active in namespace ${namespace}`, { timeout: 120_000 });
+    await expect(app.locator('#applying')).toBeHidden();
+    expect(kube.podUids(namespace).sort(), 'no pod was restarted').toEqual([...original].sort());
+    expect(kube.pods(namespace).flatMap(kube.computeOf)).toHaveLength(8);
+  } finally {
+    unblock();
+  }
+  // It retries by itself once the cause is gone.
+  await kube.waitApplied([namespace]);
+  const stripped = await kube.waitRunning(namespace, 2, original);
+  expect(stripped.flatMap(kube.computeOf)).toEqual([]);
+  await expect(app.locator('#errors')).toBeEmpty(ROLLOUT);
+  await expect(namespaceRow(app, namespace)).toContainText('2 of 2 stripped', ROLLOUT);
+});

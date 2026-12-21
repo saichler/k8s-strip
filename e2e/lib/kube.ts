@@ -87,6 +87,39 @@ export async function configure(namespaces: string[]): Promise<void> {
   await waitApplied(namespaces);
 }
 
+/**
+ * Adds another webhook, called before k8s-strip's and unreachable, so that no
+ * pod in the namespace gets to k8s-strip. Returns once it is in effect.
+ * Call the returned function to remove it.
+ */
+export async function blockWebhook(namespace: string): Promise<() => void> {
+  const name = 'aaa-e2e-broken';
+  apply({
+    apiVersion: 'admissionregistration.k8s.io/v1', kind: 'MutatingWebhookConfiguration', metadata: { name },
+    webhooks: [{
+      name: 'broken.e2e.test', sideEffects: 'None', admissionReviewVersions: ['v1'], failurePolicy: 'Fail', timeoutSeconds: 1,
+      clientConfig: { service: { namespace, name: 'missing', path: '/' } },
+      rules: [{ operations: ['CREATE'], apiGroups: [''], apiVersions: ['v1'], resources: ['pods'] }],
+      namespaceSelector: { matchLabels: { 'kubernetes.io/metadata.name': namespace } },
+    }],
+  });
+  const remove = () => { kubectl(['delete', 'mutatingwebhookconfiguration', name, '--ignore-not-found']); };
+  try {
+    await expect.poll(() => {
+      try {
+        kubectl(['create', '--dry-run=server', '-f', '-'], JSON.stringify(barePod(namespace, 'check')));
+        return 'created';
+      } catch (error) {
+        return String(error);
+      }
+    }).toContain('failed calling webhook');
+  } catch (error) {
+    remove();
+    throw error;
+  }
+  return remove;
+}
+
 // --- k8s-strip itself ---
 
 export function waitSelfReady(): void {

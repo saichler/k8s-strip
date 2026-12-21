@@ -1,3 +1,4 @@
+import type { Locator, Page } from '@playwright/test';
 import { addEntry, entry, expect, login, namespaceRow, startAdd, submitAdd, test } from '../lib/fixtures';
 import * as kube from '../lib/kube';
 
@@ -42,22 +43,40 @@ test('E16 login: fields are required, Enter submits, errors are shown and cleare
   await expect(error).toBeEmpty();
 });
 
-test('E16 login: five failures lock the login', async ({ page, uiUrl }) => {
+test('E16 login: five failures lock the login for a minute', async ({ page, uiUrl }) => {
+  test.setTimeout(180_000);
   await page.goto(uiUrl);
-  const failed = () => page.waitForResponse((response) => response.url().endsWith('/api/login'));
+  const error = page.locator('#login-error');
+  let unlocked = false;
   try {
+    const failed = () => page.waitForResponse((response) => response.url().endsWith('/api/login'));
     for (let attempt = 1; attempt <= 5; attempt++) {
       const response = failed();
       await login(page, 'wrong');
       expect((await response).status()).toBe(401);
     }
+    const locked = Date.now();
     await login(page, kube.adminPassword());
-    await expect(page.locator('#login-error')).toHaveText('too many failed logins, try again in a minute');
+    await expect(error).toHaveText('too many failed logins, try again in a minute');
     await expect(page.locator('#app-view')).toBeHidden();
+
+    // The right password keeps being refused, without extending the lockout,
+    // until the minute is over.
+    await expect(async () => {
+      await login(page, kube.adminPassword());
+      await expect(page.getByRole('heading', { name: 'Configured' })).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 90_000, intervals: [5_000] });
+    unlocked = true;
+    const waited = Date.now() - locked;
+    expect(waited, 'locked for about a minute').toBeGreaterThan(55_000);
+    expect(waited).toBeLessThan(80_000);
+    await expect(page.locator('#login-view')).toBeHidden();
   } finally {
-    // Ends the lockout for the next tests.
-    kube.kubectl(['-n', kube.SELF, 'rollout', 'restart', 'deployment/k8s-strip']);
-    kube.waitSelfReady();
+    if (!unlocked) {
+      // Ends the lockout for the next tests.
+      kube.kubectl(['-n', kube.SELF, 'rollout', 'restart', 'deployment/k8s-strip']);
+      kube.waitSelfReady();
+    }
   }
 });
 
@@ -186,32 +205,79 @@ test('E16 banner: the connection is lost and comes back', async ({ app, context 
 
 test('E16 banner: a change is shown while it is being applied', async ({ app, newNamespace }) => {
   const namespace = newNamespace('slow');
-  // Another webhook, called first and unreachable, holds the change back.
-  const broken = {
-    apiVersion: 'admissionregistration.k8s.io/v1', kind: 'MutatingWebhookConfiguration', metadata: { name: 'aaa-e2e-broken' },
-    webhooks: [{
-      name: 'broken.e2e.test', sideEffects: 'None', admissionReviewVersions: ['v1'], failurePolicy: 'Fail', timeoutSeconds: 1,
-      clientConfig: { service: { namespace, name: 'missing', path: '/' } },
-      rules: [{ operations: ['CREATE'], apiGroups: [''], apiVersions: ['v1'], resources: ['pods'] }],
-      namespaceSelector: { matchLabels: { 'kubernetes.io/metadata.name': namespace } },
-    }],
-  };
-  kube.apply(broken);
+  const unblock = await kube.blockWebhook(namespace);
   try {
-    await expect.poll(() => {
-      try {
-        kube.kubectl(['create', '--dry-run=server', '-f', '-'], JSON.stringify(kube.barePod(namespace, 'check')));
-        return 'created';
-      } catch (error) {
-        return String(error);
-      }
-    }).toContain('failed calling webhook');
     await addEntry(app, namespace);
     await expect(app.locator('#applying')).toHaveText('Applying the change and restarting pods…');
   } finally {
-    kube.kubectl(['delete', 'mutatingwebhookconfiguration', 'aaa-e2e-broken']);
+    unblock();
   }
   await kube.waitApplied([namespace]);
   await expect(app.locator('#applying')).toBeHidden();
   await expect(app.locator('#errors')).toBeEmpty();
+});
+
+// Every text and control colour, on the backgrounds it is used on, in both themes.
+const COLOUR_PAIRS: [string, string, number][] = [
+  ['--text', '--page', 4.5], ['--text', '--surface', 4.5], ['--muted', '--page', 4.5], ['--muted', '--surface', 4.5],
+  ['--on-accent', '--accent', 4.5], ['--error', '--page', 4.5], ['--error', '--surface', 4.5],
+  ['--error', '--error-surface', 4.5], ['--warning', '--surface', 4.5], ['--text', '--info-surface', 4.5],
+  // Outlines, borders of the primary button.
+  ['--accent', '--page', 3], ['--accent', '--surface', 3],
+];
+
+async function contrasts(page: Page): Promise<string[]> {
+  return page.evaluate((pairs) => {
+    const probe = document.createElement('div');
+    document.body.append(probe);
+    const resolve = (variable: string) => {
+      probe.style.color = `var(${variable})`;
+      return getComputedStyle(probe).color.match(/[\d.]+/g)!.slice(0, 3).map(Number);
+    };
+    const luminance = (rgb: number[]) => {
+      const [r, g, b] = rgb.map((v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const failures: string[] = [];
+    for (const [fg, bg, minimum] of pairs) {
+      const [a, b] = [luminance(resolve(fg)), luminance(resolve(bg))];
+      const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+      if (ratio < minimum) failures.push(`${fg} on ${bg}: ${ratio.toFixed(2)}`);
+    }
+    probe.remove();
+    return failures;
+  }, COLOUR_PAIRS);
+}
+
+function background(locator: Locator): Promise<string> {
+  return locator.evaluate((element) => getComputedStyle(element).backgroundColor);
+}
+
+test.describe('E16 dark theme', () => {
+  test.use({ colorScheme: 'dark' });
+
+  test('E16 dark theme: every screen follows the system setting and stays readable', async ({ page, uiUrl, reserveName }) => {
+    await page.goto(uiUrl);
+    const dark = 'rgb(20, 23, 28)';
+    const darkSurface = 'rgb(29, 33, 40)';
+    await expect(page.getByLabel('Username')).toBeVisible();
+    expect(await background(page.locator('body'))).toBe(dark);
+    expect(await page.locator('body').evaluate((element) => getComputedStyle(element).color)).toBe('rgb(230, 233, 238)');
+    expect(await background(page.getByLabel('Username'))).toBe(dark);
+    expect(await background(page.getByRole('button', { name: 'Log in' }))).toBe('rgb(138, 180, 245)');
+    expect(await contrasts(page), 'dark colours with too little contrast').toEqual([]);
+
+    await login(page, kube.adminPassword());
+    await expect(page.getByRole('heading', { name: 'Configured' })).toBeVisible();
+    for (const section of await page.locator('section').all()) expect(await background(section)).toBe(darkSurface);
+    expect(await background(page.getByRole('button', { name: 'Log out' }))).toBe(darkSurface);
+
+    await startAdd(page, reserveName('dark'));
+    expect(await background(page.getByRole('dialog'))).toBe(darkSurface);
+    await page.getByRole('button', { name: 'Cancel' }).click();
+
+    await page.emulateMedia({ colorScheme: 'light' });
+    expect(await background(page.locator('body')), 'the theme follows a change of the setting').toBe('rgb(246, 247, 249)');
+    expect(await contrasts(page), 'light colours with too little contrast').toEqual([]);
+  });
 });

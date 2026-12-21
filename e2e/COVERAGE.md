@@ -1,7 +1,7 @@
 # UI test coverage
 
 Every element of the UI and the Playwright test that checks it. Update this list when the UI
-changes. Tests are in `tests/ui.spec.ts` (E5-E14), `tests/screens.spec.ts` (E16) and
+changes. Tests are in `tests/ui.spec.ts` (E5-E14, E18), `tests/screens.spec.ts` (E16) and
 `tests/phone.spec.ts` (E15). E16 runs at desktop and phone size.
 
 | Screen | Element | Checked | Test |
@@ -10,10 +10,12 @@ changes. Tests are in `tests/ui.spec.ts` (E5-E14), `tests/screens.spec.ts` (E16)
 | Login | Username, Password | Required, masked password, wrong values, emptied after use | E14, E16 login |
 | Login | Log in button, Enter key | Both submit | E14, E15, E16 login |
 | Login | Error text | Wrong username, wrong password, lockout, cleared on success | E14, E16 login |
+| Login | Lockout | Five failures lock the login; the right password works again after a minute | E16 login |
 | Main | Log out button | Ends the session on the server | E14, E16 login |
 | Main | Session | Kept on reload; an ended one leads to the login | E14, E16 login |
 | Main | Connection banner | Appears offline, disappears online | E16 banner |
 | Main | Config error banner | Invalid config, cleared when repaired | E7 |
+| Main | Apply error banner | Webhook change that does not take effect: reported, nothing restarted, retried | E18 |
 | Main | Applying banner | Shown while a change is applied, then hidden | E16 banner |
 | Main | Configured list | Empty text, entries, `*` explanation | E5, E6, E15, E16 |
 | Main | Remove button | Opens the popup; error when the config is invalid | E5, E7, E13, E15, E16 popup |
@@ -30,3 +32,4 @@ changes. Tests are in `tests/ui.spec.ts` (E5-E14), `tests/screens.spec.ts` (E16)
 | Popup | Error text | Change refused by the server, cleared on reopening | E16 popup |
 | Popup | Session ends while open | Noticed by itself or on confirming: closes it and shows the login | E16 popup |
 | All | Phone layout | Nothing cut off, button labels on one line | E15 |
+| All | Dark theme | Follows the system setting on every screen and the popup; text and controls readable in both themes | E16 dark theme |
