@@ -3,6 +3,7 @@
 # public registry, so no registry credentials are needed.
 #
 # CLUSTER_NAME    default k8s-strip-e2e
+# NODE_IMAGE      default: the one of the installed kind; sets the Kubernetes version
 # ADMIN_PASSWORD  default: random. Read it back with the command printed at the end
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
@@ -19,7 +20,7 @@ fi
 
 # `kind create cluster` changes the current context; put the user's one back.
 PREVIOUS_CONTEXT="$(kubectl config current-context 2>/dev/null || true)"
-kind create cluster --name "$CLUSTER_NAME" --wait 120s
+kind create cluster --name "$CLUSTER_NAME" --config kind-config.yaml --wait 120s ${NODE_IMAGE:+--image "$NODE_IMAGE"}
 if [ -n "$PREVIOUS_CONTEXT" ]; then
     kubectl config use-context "$PREVIOUS_CONTEXT"
 fi

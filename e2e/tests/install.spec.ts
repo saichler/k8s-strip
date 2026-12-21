@@ -1,3 +1,7 @@
+import { spawnSync } from 'node:child_process';
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { expect, test } from '../lib/fixtures';
 import * as kube from '../lib/kube';
 
@@ -27,6 +31,20 @@ test('E14 without the admin Secret k8s-strip does not start', async () => {
     kube.apply(admin);
   }
   kube.waitSelfReady();
+});
+
+test('E14 outside a cluster k8s-strip stops and says why', async () => {
+  const image = kube.getJson(['deployment', 'k8s-strip', '-n', kube.SELF]).spec.template.spec.containers[0].image;
+  const admin = mkdtempSync(join(tmpdir(), 'k8s-strip-e2e-'));
+  try {
+    for (const key of ['username', 'password']) writeFileSync(join(admin, key), 'e2e');
+    chmodSync(admin, 0o755);
+    const run = spawnSync('docker', ['run', '--rm', '-v', `${admin}:/etc/k8s-strip/admin:ro`, image], { encoding: 'utf8' });
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain('k8s-strip has to run inside a cluster');
+  } finally {
+    rmSync(admin, { recursive: true });
+  }
 });
 
 test('E11 upgrade keeps the namespaces, uninstall leaves nothing blocked', async ({ newNamespace }) => {

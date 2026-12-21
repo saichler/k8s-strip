@@ -11,7 +11,7 @@ Each phase is committed and pushed to `main` when it is finished.
 | 2 Cluster control | Done | `go/strip/cluster`, `go/strip/config/store.go`. Proven against a real API server in phase 5 |
 | 3 UI and API | Done | `go/strip/webui`, wiring in `go/strip/app` and `go/main.go` |
 | 4 Packaging | Done | Image is in Harbor project `k8s-strip` (public); `k8s/kind-start.sh` deploys it |
-| 5 End-to-end verification | Done | 42 of 42 tests pass, with the image pulled from Harbor |
+| 5 End-to-end verification | Done | all 120 tests pass, with the image pulled from Harbor |
 
 ## How to verify
 
@@ -40,3 +40,9 @@ Each phase is committed and pushed to `main` when it is finished.
 - The Harbor project is now public: the manifest, the KIND script and the README no longer use pull credentials.
 - Added tests for what only Go tests or nothing covered: the login lockout ending after a minute (E16),
   a webhook change that never takes effect (E18) and the dark theme with colour contrast in both themes (E16).
+- Every behavior now has an end-to-end test (E19-E31, `e2e/COVERAGE.md`), also in Firefox and WebKit, on a
+  three-node cluster, and on Kubernetes 1.34 as well as 1.37. Measured with a coverage build, the tests run
+  95.5% of the Go code, up from 85%; the rest is error handling that cannot be provoked from outside.
+- Found by the new tests and fixed: static pods started in a covered namespace were shown as stripped although
+  they were not (E27), and Enter did not submit the add field in Safari (E16).
+- New optional setting `SESSION_LIFETIME`, 8 hours by default (E25).

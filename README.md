@@ -85,7 +85,7 @@ registry.layer-8.dev:44443/k8s-strip/k8s-strip:latest
 k8s/kind-start.sh
 ```
 
-This creates the cluster `k8s-strip-e2e`, deploys k8s-strip and prints how to open the UI and
+This creates the three-node cluster `k8s-strip-e2e`, deploys k8s-strip and prints how to open the UI and
 read the generated admin password. `k8s/kind-stop.sh` deletes the cluster.
 
 ### Install on an existing cluster
@@ -208,13 +208,15 @@ kubectl -n k8s-strip rollout restart deployment/k8s-strip
   of it, once the container limit is gone.
 - **Huge pages.** Pods that use them keep their CPU and memory settings, as Kubernetes requires.
 - **Autoscaling** on CPU or memory utilization stops working, because it needs requests.
+- **Static pods** keep their settings, because only the file on their node can change them.
 - **If k8s-strip is down**, new pods in the covered namespaces wait until it is back.
 
 ## Security
 
 - The UI has one admin user, stored in a Kubernetes Secret. k8s-strip does not start without it.
 - The UI and the webhook use HTTPS. The certificate is created in memory at every start.
-- Sessions last 8 hours and end when k8s-strip restarts. After five failed logins, logging in is
+- Sessions last 8 hours and end when k8s-strip restarts. To change that, set the environment
+  variable `SESSION_LIFETIME` of the Deployment, for example to `30m`. After five failed logins, logging in is
   blocked for a minute.
 - The UI is not exposed outside the cluster; it is reached through `kubectl port-forward`.
 - k8s-strip can list, create and delete pods in the whole cluster. It creates pods only as dry
@@ -235,12 +237,16 @@ kubectl -n k8s-strip rollout restart deployment/k8s-strip
 go/build.sh                              # builds the image and pushes it (needs a registry login)
 
 k8s/kind-start.sh                        # creates the test cluster
-(cd e2e && npm ci && npx playwright install chromium && npm test)
+(cd e2e && npm ci && npx playwright install chromium firefox && npm test)
 k8s/kind-stop.sh
 ```
 
 The end-to-end tests change the k8s-strip config and reinstall it, so run them only against the
 test cluster. They always use the context `kind-k8s-strip-e2e`, or `kind-$CLUSTER_NAME` if set.
+They cover Chromium, Firefox and WebKit, the engine of Safari, which runs in a Docker container.
+To test another Kubernetes version, set `NODE_IMAGE` for `kind-start.sh`, for example to
+`kindest/node:v1.34.11`. One run changes one cluster, so to run projects in parallel, give each
+its own cluster: `CLUSTER_NAME=second npx playwright test --no-deps --project=firefox`.
 
 ## License
 

@@ -3,6 +3,22 @@ import { randomBytes } from 'node:crypto';
 import { test as base, expect, type Page } from '@playwright/test';
 import { adminPassword, configure, CONTEXT, kubectl, SELF, waitSelfReady } from './kube';
 
+/** Makes a Service of k8s-strip reachable from here, until k8s-strip restarts. */
+export async function portForward(service: string): Promise<{ url: string; stop: () => void }> {
+  const forward = spawn('kubectl', ['--context', CONTEXT, '-n', SELF, 'port-forward', `service/${service}`, ':443']);
+  const port = await new Promise<string>((resolve, reject) => {
+    let output = '';
+    forward.stdout.on('data', (data) => {
+      output += data;
+      const match = /127\.0\.0\.1:(\d+)/.exec(output);
+      if (match) resolve(match[1]);
+    });
+    forward.stderr.on('data', (data) => { output += data; });
+    forward.on('exit', () => reject(new Error(`port-forward ended: ${output}`)));
+  });
+  return { url: `https://localhost:${port}`, stop: () => { forward.kill(); } };
+}
+
 interface Fixtures {
   /** Creates a namespace that is deleted after the test. */
   newNamespace: (label: string) => string;
@@ -43,19 +59,9 @@ export const test = base.extend<Fixtures>({
   },
 
   uiUrl: async ({}, use) => {
-    const forward = spawn('kubectl', ['--context', CONTEXT, '-n', SELF, 'port-forward', 'service/k8s-strip-ui', ':443']);
-    const port = await new Promise<string>((resolve, reject) => {
-      let output = '';
-      forward.stdout.on('data', (data) => {
-        output += data;
-        const match = /127\.0\.0\.1:(\d+)/.exec(output);
-        if (match) resolve(match[1]);
-      });
-      forward.stderr.on('data', (data) => { output += data; });
-      forward.on('exit', () => reject(new Error(`port-forward ended: ${output}`)));
-    });
-    await use(`https://localhost:${port}`);
-    forward.kill();
+    const forward = await portForward('k8s-strip-ui');
+    await use(forward.url);
+    forward.stop();
   },
 
   app: async ({ page, uiUrl }, use) => {

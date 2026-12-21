@@ -1,7 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { expect } from '@playwright/test';
 
-export const CONTEXT = `kind-${process.env.CLUSTER_NAME ?? 'k8s-strip-e2e'}`;
+const CLUSTER = process.env.CLUSTER_NAME ?? 'k8s-strip-e2e';
+export const CONTEXT = `kind-${CLUSTER}`;
 export const SELF = 'k8s-strip';
 const CONFIG_MAP = 'k8s-strip-config';
 const ROLLOUT_MS = 120_000;
@@ -9,7 +10,7 @@ export const PAUSE_IMAGE = 'registry.k8s.io/pause:3.10';
 
 /** Runs kubectl, always against the test cluster. */
 export function kubectl(args: string[], input?: string): string {
-  return execFileSync('kubectl', ['--context', CONTEXT, ...args], { input, encoding: 'utf8', stdio: 'pipe' });
+  return execFileSync('kubectl', ['--context', CONTEXT, ...args], { input, encoding: 'utf8', stdio: 'pipe', maxBuffer: 64 << 20 });
 }
 
 export function getJson(args: string[]): any {
@@ -24,7 +25,7 @@ export function apply(...objects: object[]): void {
 
 export interface Pod {
   metadata: { name: string; uid: string; deletionTimestamp?: string; ownerReferences?: { kind: string }[] };
-  spec: { containers: any[]; initContainers?: any[] };
+  spec: { containers: any[]; initContainers?: any[]; nodeName?: string };
   status: { phase: string; qosClass: string };
 }
 
@@ -118,6 +119,33 @@ export async function blockWebhook(namespace: string): Promise<() => void> {
     throw error;
   }
   return remove;
+}
+
+/** Makes Kubernetes refuse to delete pods. Call the returned function to undo it. */
+export function forbidPodDeletion(namespace: string): () => void {
+  const apiVersion = 'admissionregistration.k8s.io/v1';
+  const metadata = { name: 'e2e-protected' };
+  apply(
+    { apiVersion, kind: 'ValidatingAdmissionPolicy', metadata, spec: {
+      failurePolicy: 'Fail',
+      matchConstraints: { resourceRules: [{ apiGroups: [''], apiVersions: ['v1'], operations: ['DELETE'], resources: ['pods'] }] },
+      validations: [{ expression: 'false', message: 'deletion is not allowed' }],
+    } },
+    { apiVersion, kind: 'ValidatingAdmissionPolicyBinding', metadata, spec: {
+      policyName: metadata.name, validationActions: ['Deny'],
+      matchResources: { namespaceSelector: { matchLabels: { 'kubernetes.io/metadata.name': namespace } } },
+    } },
+  );
+  return () => { kubectl(['delete', 'validatingadmissionpolicybinding,validatingadmissionpolicy', metadata.name]); };
+}
+
+/** Gives a node a static pod. Call the returned function to remove it. */
+export function runStaticPod(pod: object): () => void {
+  const node = `${CLUSTER}-control-plane`;
+  const file = '/etc/kubernetes/manifests/e2e-static.json';
+  const onNode = (args: string[], input?: string) => execFileSync('docker', ['exec', '-i', node, ...args], { input, stdio: 'pipe' });
+  onNode(['sh', '-c', `cat > ${file}`], JSON.stringify(pod));
+  return () => { onNode(['rm', '-f', file]); };
 }
 
 // --- k8s-strip itself ---

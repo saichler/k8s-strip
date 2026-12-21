@@ -65,6 +65,11 @@ func (h *Handler) review(request *admissionv1.AdmissionRequest) (*admissionv1.Ad
 		return nil, fmt.Errorf("cannot read the pod: %w", err)
 	}
 	h.observe(pod.Name)
+	// The API's copy of a static pod. The kubelet runs the pod from its own file,
+	// so stripping the copy would only hide what the pod really uses.
+	if _, mirrored := pod.Annotations[corev1.MirrorPodAnnotationKey]; mirrored {
+		return &admissionv1.AdmissionResponse{Allowed: true}, nil
+	}
 
 	result := Strip(pod)
 	for _, note := range result.Notes {

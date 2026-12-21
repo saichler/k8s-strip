@@ -237,6 +237,19 @@ marked **Cluster** check Kubernetes behavior and need no browser. Both live in `
 | E16 Every other screen, popup, button and field, see [COVERAGE.md](../e2e/COVERAGE.md) | Browser, desktop and phone size | Each element works, including its error and empty states |
 | E17 A cluster policy that rejects unknown images | Cluster | Config changes are still applied |
 | E18 A webhook change that does not take effect | UI | Reported in the UI, no pod restarted, applied once the cause is gone |
+| E19 Every way to write `-Xms` | Cluster | Removed; shell scripts still run with the right arguments |
+| E20 Resources at every level of the pod | Cluster | Only CPU and memory removed; a pod with nothing to strip is unchanged |
+| E21 Huge pages | Browser | Resources kept, reason shown |
+| E22 Requests the webhook cannot understand | Cluster | Refused |
+| E23 Every mistake in the config file or the ConfigMap | Browser | Reported, nothing restarted |
+| E24 Start with something missing or invalid | Cluster | Does not start, the log says why |
+| E25 Session expiry | Browser | 8 hours by default, `SESSION_LIFETIME` changes it; then the login appears |
+| E26 Webhook registration missing; pods that cannot be deleted | Browser | Reported, then applied once repaired |
+| E27 Finished and static pods, namespaces being deleted | Browser | Left alone, static pods flagged |
+| E28 Quotas and limit ranges of every kind | Browser | Shown as a conflict exactly when Kubernetes refuses the pod |
+| E29 The API called directly | Cluster | Input checked, no change lost when made at the same time |
+| E30 A hundred pods on several nodes | Browser | All restarted, stripped and restored |
+| E31 Missing permissions; a namespace deleted during a change | Browser | Reported, work goes on afterwards |
 
 ## 8. Traceability
 
@@ -251,13 +264,13 @@ One platform: a single responsive web page, tested at desktop and phone size.
 | 5 | Config change restarts the pods | 2 | E5, E6, E9, E10, E13 |
 | 6 | UI shows the namespaces | 3 | E5, E6, E8, E15 |
 | 7 | UI adds and removes namespaces | 3 | E5, E12, E15 |
-| 8 | End-to-end test on KIND | 5 | E1-E18 |
+| 8 | End-to-end test on KIND | 5 | E1-E31 |
 | 9 | Deployment manifest | 4 | E11 |
 | 10 | Image in the documented registry | 4 | Phase 5 pulls from Harbor |
 | 11 | No Layer 8 components | all | Review of `go.mod`, Dockerfile and UI |
 | 12 | `*` covers all but the system namespaces | 1, 2 | E13 |
 | 13 | Admin user for the UI | 3 | E14 |
-| 14 | Playwright UI tests against the KIND cluster | 5 | E5-E9, E12-E16 |
+| 14 | Playwright UI tests against the KIND cluster | 5 | E5-E9, E12-E16, E18, E21, E23, E25-E28, E30, E31 |
 
 ## 9. Rule compliance
 

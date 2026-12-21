@@ -18,7 +18,7 @@ const (
 	podManaged
 	// podBare has no controller: once deleted, it is gone.
 	podBare
-	// podStatic is run by a kubelet from a file and bypasses the webhook.
+	// podStatic is run by a kubelet from a file, which the webhook cannot change.
 	podStatic
 	// podRunningJob belongs to a Job and has started. Deleting it would fail the
 	// Job, or even complete it if the process exits cleanly when stopped.
@@ -56,7 +56,7 @@ func (k podKind) manualRestartReason() string {
 	case podBare:
 		return "no controller would recreate it"
 	case podStatic:
-		return "static pod, run by the kubelet"
+		return "static pod, only its file on the node can change it"
 	case podRunningJob:
 		return "running Job, a restart could fail or complete it"
 	default:

@@ -39,12 +39,15 @@ test('E2 all workload kinds are stripped and other resources are kept', async ({
     // Too big to be scheduled until it is stripped.
     kube.job(namespace, 'waiting', { ...spec, containers: [kube.pauseContainer({ ...mixed, limits: { ...mixed.limits, cpu: '500' }, requests: { ...mixed.requests, cpu: '500' } })] }),
   );
-  await expect.poll(() => kube.pods(namespace).map((pod) => pod.status.phase).sort())
-    .toEqual(['Pending', 'Running', 'Running', 'Running']);
+  // Two of the StatefulSet, and one of the DaemonSet for every node it fits on.
+  await expect.poll(() => kube.getJson(['daemonset', 'daemon', '-n', namespace]).status.desiredNumberScheduled).toBeGreaterThan(0);
+  const running = 2 + kube.getJson(['daemonset', 'daemon', '-n', namespace]).status.desiredNumberScheduled;
+  await expect.poll(() => kube.pods(namespace).map((pod) => pod.status.phase).sort(), { timeout: 60_000 })
+    .toEqual(['Pending', ...Array(running).fill('Running')]);
   const before = kube.podUids(namespace);
 
   await kube.configure([namespace]);
-  const after = await kube.waitRunning(namespace, 4, before);
+  const after = await kube.waitRunning(namespace, running + 1, before);
   const owners = new Set(after.map((pod) => pod.metadata.ownerReferences?.[0].kind));
   expect([...owners].sort()).toEqual(['DaemonSet', 'Job', 'StatefulSet']);
   for (const pod of after) {

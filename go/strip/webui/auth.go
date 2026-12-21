@@ -15,8 +15,10 @@ import (
 )
 
 const (
-	// SessionLifetime is how long a login lasts.
-	SessionLifetime = 8 * time.Hour
+	// defaultSessionLifetime is how long a login lasts.
+	defaultSessionLifetime = 8 * time.Hour
+	// sessionLifetimeVariable is the environment variable that changes it.
+	sessionLifetimeVariable = "SESSION_LIFETIME"
 
 	sessionCookie    = "k8s-strip-session"
 	maxLoginFailures = 5
@@ -27,6 +29,22 @@ var (
 	errWrongCredentials = errors.New("wrong username or password")
 	errTooManyFailures  = errors.New("too many failed logins, try again in a minute")
 )
+
+// SessionLifetime returns how long a login lasts, for example "30m" or "8h".
+func SessionLifetime() (time.Duration, error) {
+	text := os.Getenv(sessionLifetimeVariable)
+	if text == "" {
+		return defaultSessionLifetime, nil
+	}
+	lifetime, err := time.ParseDuration(text)
+	if err != nil {
+		return 0, fmt.Errorf("invalid %s: %w", sessionLifetimeVariable, err)
+	}
+	if lifetime < time.Second {
+		return 0, fmt.Errorf("invalid %s %q: it has to be at least 1s", sessionLifetimeVariable, text)
+	}
+	return lifetime, nil
+}
 
 // Admin is the one user of the UI.
 type Admin struct {

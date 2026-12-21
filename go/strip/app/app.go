@@ -35,6 +35,10 @@ func Run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	sessionLifetime, err := webui.SessionLifetime()
+	if err != nil {
+		return err
+	}
 	client, err := newClient()
 	if err != nil {
 		return err
@@ -49,7 +53,7 @@ func Run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	ui, err := webui.NewHandler(controller, store, admin, webui.SessionLifetime)
+	ui, err := webui.NewHandler(controller, store, admin, sessionLifetime)
 	if err != nil {
 		return err
 	}

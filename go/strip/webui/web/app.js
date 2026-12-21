@@ -214,8 +214,20 @@ byId('logout').addEventListener('click', () => attempt('add-error', async () => 
 
 byId('add-name').addEventListener('focus', () => attempt('add-error', loadCandidates));
 
+// Safari does not submit a field that has suggestions when Enter is pressed.
+// Do it when Enter neither submitted the form nor picked a suggestion.
+let enterUnanswered = false;
+byId('add-name').addEventListener('keydown', (event) => { enterUnanswered = event.key === 'Enter' && !event.isComposing; });
+byId('add-name').addEventListener('input', () => { enterUnanswered = false; });
+byId('add-name').addEventListener('keyup', (event) => {
+  if (event.key !== 'Enter' || !enterUnanswered) return;
+  enterUnanswered = false;
+  byId('add-form').requestSubmit();
+});
+
 byId('add-form').addEventListener('submit', (event) => {
   event.preventDefault();
+  enterUnanswered = false;
   attempt('add-error', () => confirmAdd(byId('add-name').value.trim()));
 });
 
