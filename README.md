@@ -204,6 +204,7 @@ kubectl -n k8s-strip rollout restart deployment/k8s-strip
   when that happens.
 - **`-Xms` outside the pod spec** is not removed: in a ConfigMap or Secret, inside the image, or
   added by a start script.
+- **`-Xms` computed with backticks**, such as ``-Xms`echo 4g` ``, is not removed.
 - **Java without `-Xmx`** sizes its maximum heap from the memory of the host, by default a quarter
   of it, once the container limit is gone.
 - **Huge pages.** Pods that use them keep their CPU and memory settings, as Kubernetes requires.
